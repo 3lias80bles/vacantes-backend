@@ -19,7 +19,7 @@ from app.utils.respuestas import exito
 # Definición del Blueprint (esto es lo que está buscando __init__.py)
 vacantes_bp = Blueprint('vacantes_bp', __name__)
 
-@vacantes_bp.post("/api/vacantes")
+@vacantes_bp.post("/api/vacancies")
 @jwt_required()
 def crear_vacante_endpoint():
     """
@@ -48,27 +48,27 @@ def crear_vacante_endpoint():
 
 """
     Lista de vacantes con filtros opcionaes: 
-    - categoria
-    - ubicacion
-    - tipo_empleo
+    - category
+    - location
+    - employment_type
 """
-@vacantes_bp.route('/api/vacantes', methods=['GET'])
+@vacantes_bp.route('/api/vacancies', methods=['GET'])
 def obtener_vacantes():
     vacantes = filtrar_vacantes(
-        categoria=request.args.get("categoria"),
-        ubicacion=request.args.get("ubicacion"),
-        tipo_empleo=request.args.get("tipo_empleo"),
+        categoria=request.args.get("category"),
+        ubicacion=request.args.get("location"),
+        tipo_empleo=request.args.get("employment_type"),
     )
     data = [v.to_dict() for v in vacantes]
     return exito(data, "Vacantes obtenidas.", meta={"total": len(data)})
 
-@vacantes_bp.get("/api/vacantes/buscar")
+@vacantes_bp.get("/api/vacancies/search")
 def buscar_vacantes_endpoint():
     """
     Busca vacantes mediante el parámetro de consulta 'q'.
 
     Ejemplo:
-    GET /vacantes/buscar?q=Python
+    GET /api/vacancies/search?q=Python
     """
     palabra_clave = request.args.get("q", "").strip()
 
@@ -85,14 +85,14 @@ def buscar_vacantes_endpoint():
     data = [v.to_dict() for v in vacantes]
     return exito(data, "Búsqueda realizada.", meta={"total": len(data)})
     
-@vacantes_bp.get("/api/vacantes/listar")
+@vacantes_bp.get("/api/vacancies/list")
 def listar_vacantes_endpoint():
     """
     Lista las vacantes disponibles con paginación.
 
     Ejemplos:
-        GET /vacantes/
-        GET /vacantes/listar?page=2
+        GET /api/vacancies/list
+        GET /api/vacancies/list?page=2
     """
     error_page = ValidacionError(errores=[
         {"campo": "page", "mensaje": "Debe ser un número entero mayor o igual a 1."}
@@ -117,12 +117,12 @@ def listar_vacantes_endpoint():
         "hay_pagina_siguiente": paginacion.has_next,
     })
 
-@vacantes_bp.get("/api/vacantes/<int:vacante_id>")
+@vacantes_bp.get("/api/vacancies/<int:vacante_id>")
 def obtener_vacante_endpoint(vacante_id):
     """
     Consulta el detalle completo de una vacante por su identificador.
 
-    Ex. GET /api/vacantes/6
+    Ex. GET /api/vacancies/6
     """
 
     vacante = obtener_vacante_por_id(vacante_id)
@@ -133,7 +133,7 @@ def obtener_vacante_endpoint(vacante_id):
 
     return exito(vacante.to_dict(completo=True), "Vacante obtenida.")
 
-@vacantes_bp.patch("/api/vacantes/<int:vacante_id>")
+@vacantes_bp.patch("/api/vacancies/<int:vacante_id>")
 @jwt_required()
 def actualizar_vacante_endpoint(vacante_id):
     """Actualiza parcialmente una vacante perteneciente al administrador autenticado."""
@@ -155,13 +155,13 @@ def actualizar_vacante_endpoint(vacante_id):
     )
     return exito(vacante.to_dict(completo=True), "Vacante actualizada exitosamente.") 
 
-@vacantes_bp.delete("/api/vacantes/<int:vacante_id>")
+@vacantes_bp.delete("/api/vacancies/<int:vacante_id>")
 @jwt_required()
 def eliminar_vacante_endpoint(vacante_id):
     """
     Elimina una vacante del administrador autenticado (borrado lógico).
 
-    Ex. DELETE /api/vacantes/5
+    Ex. DELETE /api/vacancies/5
     Header: Authorization: Bearer <token>
     """
     usuario = db.session.get(Usuario, int(get_jwt_identity()))

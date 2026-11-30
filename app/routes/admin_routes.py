@@ -10,13 +10,13 @@ from app.utils.respuestas import exito
 admin_bp = Blueprint('admin_bp', __name__)
 
 
-@admin_bp.get("/api/admin/vacantes")
+@admin_bp.get("/api/admin/vacancies")
 @jwt_required()
 def mis_vacantes_endpoint():
     """
     Lista las vacantes del administrador autenticado con su estado.
 
-    Ex. GET /api/admin/vacantes
+    Ex. GET /api/admin/vacancies
     Header: Authorization: Bearer <token>
     """
     id_usuario = int(get_jwt_identity())
