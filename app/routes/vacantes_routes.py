@@ -3,6 +3,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 
 from app import db
 from app.errors import NoEncontrado, Prohibido, ValidacionError
+from app.errors import NoEncontrado, Prohibido, ValidacionError
 from app.models.usuario_model import Usuario
 
 from app.services.vacantes_service import eliminar_vacante
@@ -10,6 +11,7 @@ from app.services.vacantes_service import buscar_vacantes
 from app.services.vacantes_service import crear_vacante
 from app.services.vacantes_service import listar_vacantes
 from app.services.vacantes_service import buscar_vacantes, obtener_vacante_por_id
+from app.services.vacantes_service import actualizar_vacante
 from app.services.vacantes_service import filtrar_vacantes
 
 from app.utils.respuestas import exito
@@ -129,7 +131,29 @@ def obtener_vacante_endpoint(vacante_id):
     if vacante is None:
         raise NoEncontrado("Vacante no encontrada.")
 
-    return exito(vacante.to_dict(completo=True), "Vacante obtenida.") 
+    return exito(vacante.to_dict(completo=True), "Vacante obtenida.")
+
+@vacantes_bp.patch("/api/vacantes/<int:vacante_id>")
+@jwt_required()
+def actualizar_vacante_endpoint(vacante_id):
+    """Actualiza parcialmente una vacante perteneciente al administrador autenticado."""
+    try:
+        administrador_id = int(get_jwt_identity())
+    except (TypeError, ValueError):
+        raise Prohibido()
+
+    administrador = db.session.get(Usuario, administrador_id)
+    perfil = (administrador.perfil or "").strip().lower() if administrador else ""
+    estatus = (administrador.estatus or "").strip().lower() if administrador else ""
+    if not administrador or perfil != "administrador" or estatus != "activo":
+        raise Prohibido()
+
+    vacante = actualizar_vacante(
+        vacante_id=vacante_id,
+        administrador_id=administrador.id,
+        data=request.get_json(silent=True),
+    )
+    return exito(vacante.to_dict(completo=True), "Vacante actualizada exitosamente.") 
 
 @vacantes_bp.delete("/api/vacantes/<int:vacante_id>")
 @jwt_required()

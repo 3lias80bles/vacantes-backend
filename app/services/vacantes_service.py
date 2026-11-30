@@ -5,6 +5,7 @@ from sqlalchemy import or_
 
 from app import db
 from app.errors import NoEncontrado, Prohibido, ValidacionError
+from app.errors import NoEncontrado, Prohibido, ValidacionError
 from app.models.vacante_model import Vacante
 
 
@@ -25,6 +26,59 @@ def _texto_opcional(data, campo, limite=None):
     if limite is not None and len(valor) > limite:
         raise _error_validacion(campo, f"No puede superar los {limite} caracteres.")
     return valor
+
+
+def _validar_nombre(valor):
+    if not isinstance(valor, str) or not valor.strip():
+        raise _error_validacion("nombre", "El nombre es obligatorio y debe ser texto.")
+    valor = valor.strip()
+    if len(valor) > 250:
+        raise _error_validacion("nombre", "No puede superar los 250 caracteres.")
+    return valor
+
+
+def _validar_descripcion(valor):
+    if not isinstance(valor, str) or not valor.strip():
+        raise _error_validacion("descripcion", "La descripción es obligatoria y debe ser texto.")
+    return valor.strip()
+
+
+def _validar_sueldo(valor):
+    if valor is None or valor == "":
+        return None
+    if isinstance(valor, bool):
+        raise _error_validacion("sueldo", "Debe ser un número válido.")
+    try:
+        sueldo = float(valor)
+    except (ValueError, TypeError, OverflowError):
+        raise _error_validacion("sueldo", "Debe ser un número válido.")
+    if not isfinite(sueldo):
+        raise _error_validacion("sueldo", "Debe ser un número finito.")
+    if sueldo < 0:
+        raise _error_validacion("sueldo", "No puede ser negativo.")
+    return sueldo
+
+
+def _validar_fecha_publicacion(valor):
+    if valor is None:
+        return None
+    if not isinstance(valor, str) or not valor:
+        raise _error_validacion("fecha_publicacion", "Debe tener el formato YYYY-MM-DD.")
+    try:
+        fecha = datetime.strptime(valor, "%Y-%m-%d").date()
+    except ValueError:
+        raise _error_validacion("fecha_publicacion", "Debe tener el formato YYYY-MM-DD.")
+    if fecha.isoformat() != valor:
+        raise _error_validacion("fecha_publicacion", "Debe tener el formato YYYY-MM-DD.")
+    return fecha
+
+
+def _validar_activa(valor):
+    if isinstance(valor, bool):
+        return valor
+    if isinstance(valor, str) and valor.strip().lower() in ("true", "false"):
+        return valor.strip().lower() == "true"
+    raise _error_validacion("activa", "Debe ser booleano (true o false).")
 
 
 def buscar_vacantes(palabra_clave):
@@ -147,52 +201,16 @@ def crear_vacante(data, administrador_id=None):
     if not isinstance(data, dict):
         raise _error_validacion("body", "El cuerpo de la solicitud debe ser un objeto JSON válido.")
 
-    nombre = data.get("nombre")
-    if not isinstance(nombre, str) or not nombre.strip():
-        raise _error_validacion("nombre", "El nombre es obligatorio y debe ser texto.")
-    nombre = nombre.strip()
-
-    if len(nombre) > 250:
-        raise _error_validacion("nombre", "No puede superar los 250 caracteres.")
-
-    descripcion = data.get("descripcion")
-    if not isinstance(descripcion, str) or not descripcion.strip():
-        raise _error_validacion("descripcion", "La descripción es obligatoria y debe ser texto.")
-    descripcion = descripcion.strip()
-
-    sueldo = data.get("sueldo")
-    sueldo_val = None
-    if sueldo is not None and sueldo != "":
-        if isinstance(sueldo, bool):
-            raise _error_validacion("sueldo", "Debe ser un número válido.")
-        try:
-            sueldo_val = float(sueldo)
-        except (ValueError, TypeError, OverflowError):
-            raise _error_validacion("sueldo", "Debe ser un número válido.")
-        if not isfinite(sueldo_val):
-            raise _error_validacion("sueldo", "Debe ser un número finito.")
-        if sueldo_val < 0:
-            raise _error_validacion("sueldo", "No puede ser negativo.")
-
+    nombre = _validar_nombre(data.get("nombre"))
+    descripcion = _validar_descripcion(data.get("descripcion"))
+    sueldo_val = _validar_sueldo(data.get("sueldo"))
     fecha_raw = data.get("fecha_publicacion")
-    fecha_pub = date.today()
-    if fecha_raw is not None and fecha_raw != "":
-        if not isinstance(fecha_raw, str):
-            raise _error_validacion("fecha_publicacion", "Debe tener el formato YYYY-MM-DD.")
-        try:
-            fecha_pub = datetime.strptime(fecha_raw, "%Y-%m-%d").date()
-        except ValueError:
-            raise _error_validacion("fecha_publicacion", "Debe tener el formato YYYY-MM-DD.")
-        if fecha_pub.isoformat() != fecha_raw:
-            raise _error_validacion("fecha_publicacion", "Debe tener el formato YYYY-MM-DD.")
-
-    activa_raw = data.get("activa", True)
-    if isinstance(activa_raw, bool):
-        activa = activa_raw
-    elif isinstance(activa_raw, str) and activa_raw.strip().lower() in ("true", "false"):
-        activa = activa_raw.strip().lower() == "true"
-    else:
-        raise _error_validacion("activa", "Debe ser booleano (true o false).")
+    fecha_pub = (
+        date.today()
+        if fecha_raw is None or fecha_raw == ""
+        else _validar_fecha_publicacion(fecha_raw)
+    )
+    activa = _validar_activa(data.get("activa", True))
 
     detalle = _texto_opcional(data, "detalle")
     categoria = _texto_opcional(data, "categoria", 100)
@@ -222,6 +240,56 @@ def crear_vacante(data, administrador_id=None):
         raise
 
     return nueva_vacante
+
+
+def actualizar_vacante(vacante_id, administrador_id, data):
+    """Valida y actualiza únicamente los campos enviados por su propietario."""
+    if not isinstance(data, dict):
+        raise _error_validacion("body", "El cuerpo de la solicitud debe ser un objeto JSON válido.")
+    if not data:
+        raise _error_validacion("body", "Debe enviar al menos un campo para actualizar.")
+
+    campos_permitidos = {
+        "nombre", "descripcion", "detalle", "categoria", "ubicacion",
+        "tipo_empleo", "sueldo", "contacto", "activa", "fecha_publicacion",
+    }
+    campos_no_permitidos = data.keys() - campos_permitidos
+    if campos_no_permitidos:
+        campo = sorted(campos_no_permitidos)[0]
+        raise _error_validacion(campo, "Este campo no se puede actualizar.")
+
+    vacante = Vacante.query.filter_by(id=vacante_id).first()
+    if vacante is None:
+        raise NoEncontrado("Vacante no encontrada.")
+    if vacante.id_usuario != administrador_id:
+        raise Prohibido()
+
+    cambios = {}
+    for campo, valor in data.items():
+        if campo == "nombre":
+            cambios[campo] = _validar_nombre(valor)
+        elif campo == "descripcion":
+            cambios[campo] = _validar_descripcion(valor)
+        elif campo == "sueldo":
+            cambios[campo] = _validar_sueldo(valor)
+        elif campo == "fecha_publicacion":
+            cambios[campo] = _validar_fecha_publicacion(valor)
+        elif campo == "activa":
+            cambios[campo] = _validar_activa(valor)
+        elif campo in {"detalle", "categoria", "ubicacion", "tipo_empleo", "contacto"}:
+            limite = {"categoria": 100, "ubicacion": 150, "tipo_empleo": 50}.get(campo)
+            cambios[campo] = _texto_opcional(data, campo, limite)
+
+    for campo, valor in cambios.items():
+        setattr(vacante, campo, valor)
+
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+
+    return vacante
 
 def eliminar_vacante(vacante_id, id_usuario):
     """
