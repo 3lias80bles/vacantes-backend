@@ -82,7 +82,7 @@ def login():
             "mensaje": "Ocurrió un error interno. Intenta más tarde."
         }), 500
 
-    @auth_bp.route('/api/auth/perfil', methods=['GET'])
+    @auth_bp.route('/api/auth/profile', methods=['GET'])
     @jwt_required()
     def perfil_protegido():
         usuario_id = get_jwt_identity()
